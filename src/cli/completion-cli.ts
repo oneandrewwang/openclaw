@@ -102,9 +102,13 @@ function formatCompletionSourceLine(
   cachePath: string,
 ): string {
   if (shell === "fish") {
-    return `source "${cachePath}"`;
+    return `test -f "${cachePath}"; and source "${cachePath}"`;
   }
-  return `source "${cachePath}"`;
+  if (shell === "powershell") {
+    return `if (Test-Path "${cachePath}") { . "${cachePath}" }`;
+  }
+  // zsh / bash: guard against missing cache file
+  return `[[ -f "${cachePath}" ]] && source "${cachePath}"`;
 }
 
 function isCompletionProfileHeader(line: string): boolean {
