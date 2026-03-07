@@ -23,6 +23,13 @@ metadata:
               "bins": ["xurl"],
               "label": "Install xurl (npm)",
             },
+            {
+              "id": "go",
+              "kind": "go",
+              "module": "github.com/xdevplatform/xurl@latest",
+              "bins": ["xurl"],
+              "label": "Install xurl (go)",
+            },
           ],
       },
   }
