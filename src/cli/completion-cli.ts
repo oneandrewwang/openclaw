@@ -206,6 +206,38 @@ export async function isCompletionInstalled(
 }
 
 /**
+ * Check if the profile sources the cache file without a file-existence guard.
+ * Returns true if profile has bare `source "/path/cache"` instead of `[[ -f ... ]] && source ...`.
+ */
+export async function usesUnguardedSourceLine(
+  shell: CompletionShell,
+  binName = "openclaw",
+): Promise<boolean> {
+  const profilePath = getShellProfilePath(shell);
+
+  if (!(await pathExists(profilePath))) {
+    return false;
+  }
+
+  const cachePath = resolveCompletionCachePath(shell, binName);
+  const content = await fs.readFile(profilePath, "utf-8");
+  const lines = content.split("\n");
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    // Matches bare `source "/path/to/cache"` without a guard prefix
+    if (
+      trimmed.includes(cachePath) &&
+      trimmed.startsWith("source ") &&
+      !trimmed.includes("&& source")
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
  * Check if the profile uses the slow dynamic completion pattern.
  * Returns true if profile has `source <(openclaw completion ...)` instead of cached file.
  */

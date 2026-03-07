@@ -8,6 +8,7 @@ import {
   resolveCompletionCachePath,
   resolveShellFromEnv,
   usesSlowDynamicCompletion,
+  usesUnguardedSourceLine,
 } from "../cli/completion-cli.js";
 import { resolveOpenClawPackageRoot } from "../infra/openclaw-root.js";
 import type { RuntimeEnv } from "../runtime.js";
@@ -44,6 +45,8 @@ export type ShellCompletionStatus = {
   cachePath: string;
   /** True if profile uses slow dynamic pattern like `source <(openclaw completion ...)` */
   usesSlowPattern: boolean;
+  /** True if profile sources the cache without a file-existence guard */
+  unguardedSource: boolean;
 };
 
 /** Check the status of shell completion for the current shell. */
@@ -55,6 +58,7 @@ export async function checkShellCompletionStatus(
   const cacheExists = await completionCacheExists(shell, binName);
   const cachePath = resolveCompletionCachePath(shell, binName);
   const usesSlowPattern = await usesSlowDynamicCompletion(shell, binName);
+  const unguardedSource = await usesUnguardedSourceLine(shell, binName);
 
   return {
     shell,
@@ -62,6 +66,7 @@ export async function checkShellCompletionStatus(
     cacheExists,
     cachePath,
     usesSlowPattern,
+    unguardedSource,
   };
 }
 
@@ -111,7 +116,7 @@ export async function doctorShellCompletion(
     return;
   }
 
-  // Profile has completion but no cache - auto-fix
+  // Profile has completion but no cache - auto-fix cache and upgrade profile
   if (status.profileInstalled && !status.cacheExists) {
     note(
       `Shell completion is configured in your ${status.shell} profile but the cache is missing.\nRegenerating cache...`,
@@ -120,12 +125,28 @@ export async function doctorShellCompletion(
     const generated = await generateCompletionCache();
     if (generated) {
       note(`Completion cache regenerated at ${status.cachePath}`, "Shell completion");
+      // Also upgrade profile source line to guarded format
+      await installCompletion(status.shell, true, cliName);
     } else {
       note(
         `Failed to regenerate completion cache. Run \`${cliName} completion --write-state\` manually.`,
         "Shell completion",
       );
     }
+    return;
+  }
+
+  // Profile sources cache without a file-existence guard - upgrade to guarded format
+  if (status.unguardedSource) {
+    note(
+      `Your ${status.shell} profile sources the completion cache without a missing-file guard.\nUpgrading to guarded source line...`,
+      "Shell completion",
+    );
+    await installCompletion(status.shell, true, cliName);
+    note(
+      `Completion source line upgraded. Restart your shell or run: source ~/.${status.shell === "zsh" ? "zshrc" : status.shell === "bash" ? "bashrc" : "config/fish/config.fish"}`,
+      "Shell completion",
+    );
     return;
   }
 

@@ -17,6 +17,7 @@ function createDeps() {
       cacheExists: false,
       cachePath: "/tmp/openclaw.zsh",
       usesSlowPattern: false,
+      unguardedSource: false,
     })),
     ensureCompletionCacheExists: vi.fn(async (_binName: string) => true),
     installCompletion: vi.fn(async () => {}),
