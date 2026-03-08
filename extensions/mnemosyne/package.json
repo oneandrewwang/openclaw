@@ -1,0 +1,20 @@
+{
+  "name": "@openclaw/mnemosyne",
+  "version": "2026.3.8",
+  "private": true,
+  "description": "OpenClaw session memory plugin with automatic summarization and fact extraction",
+  "type": "module",
+  "peerDependencies": {
+    "openclaw": ">=2026.3.2"
+  },
+  "peerDependenciesMeta": {
+    "openclaw": {
+      "optional": true
+    }
+  },
+  "openclaw": {
+    "extensions": [
+      "./index.ts"
+    ]
+  }
+}

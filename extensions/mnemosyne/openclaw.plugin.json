@@ -1,0 +1,46 @@
+{
+  "id": "mnemosyne",
+  "kind": "memory",
+  "uiHints": {
+    "storagePath": {
+      "label": "Storage Path",
+      "placeholder": "~/.openclaw/memory/mnemosyne",
+      "help": "Directory for session summaries and extracted facts",
+      "advanced": true
+    },
+    "maxSummaries": {
+      "label": "Max Summaries",
+      "placeholder": "50",
+      "help": "Maximum number of session summaries to retain",
+      "advanced": true
+    },
+    "autoSummarize": {
+      "label": "Auto-Summarize",
+      "help": "Automatically summarize sessions on end"
+    },
+    "autoContext": {
+      "label": "Auto-Context",
+      "help": "Inject relevant context at session start"
+    }
+  },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "storagePath": {
+        "type": "string"
+      },
+      "maxSummaries": {
+        "type": "number",
+        "minimum": 5,
+        "maximum": 500
+      },
+      "autoSummarize": {
+        "type": "boolean"
+      },
+      "autoContext": {
+        "type": "boolean"
+      }
+    }
+  }
+}
