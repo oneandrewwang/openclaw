@@ -79,18 +79,8 @@ Install and run on the GPU PC:
 # Install Ollama
 curl -fsSL https://ollama.ai/install.sh | sh
 
-# Pull models sized for each GPU
-# RTX 5090 (32 GB) — large models
-ollama pull deepseek-r1:32b
-ollama pull qwen2.5-coder:32b
-ollama pull llama3.3:70b-instruct-q4_K_M
-
-# RTX 5080 (16 GB) — medium models
-ollama pull llama3.3
-ollama pull qwen2.5-coder:14b
-ollama pull mistral:7b
-
-# Start serving (binds to 0.0.0.0 for remote access)
+# Your models are already loaded — just start serving
+# (binds to 0.0.0.0 for remote access)
 OLLAMA_HOST=0.0.0.0:11434 ollama serve
 ```
 
@@ -101,8 +91,9 @@ Configure OpenClaw on the Mac Mini:
   agents: {
     defaults: {
       model: {
-        primary: "ollama/deepseek-r1:32b",
-        fallbacks: ["ollama/llama3.3", "ollama/qwen2.5-coder:32b"],
+        // Use whichever model you want as primary; add fallbacks as needed
+        primary: "ollama/<your-primary-model>",
+        fallbacks: ["ollama/<your-fallback-model>"],
       },
     },
   },
@@ -118,6 +109,8 @@ Configure OpenClaw on the Mac Mini:
 }
 ```
 
+Ollama auto-discovers tool-capable models, so any model you've already loaded will show up.
+
 ### 2.2 vLLM (Higher Throughput, Multi-GPU Tensor Parallelism)
 
 vLLM supports splitting a single large model across both GPUs using tensor parallelism.
@@ -126,16 +119,15 @@ vLLM supports splitting a single large model across both GPUs using tensor paral
 # Install vLLM
 pip install vllm
 
-# Single GPU (5090): serve a 70B model quantized
-vllm serve meta-llama/Llama-3.3-70B-Instruct \
+# Single GPU (5090): serve any model that fits in 32 GB
+vllm serve <your-model> \
   --dtype auto \
-  --quantization awq \
   --max-model-len 32768 \
   --gpu-memory-utilization 0.90 \
   --port 8000
 
-# Multi-GPU tensor parallelism (both GPUs): serve a larger model
-vllm serve meta-llama/Llama-3.3-70B-Instruct \
+# Multi-GPU tensor parallelism (both GPUs): split a larger model across both
+vllm serve <your-large-model> \
   --dtype auto \
   --tensor-parallel-size 2 \
   --max-model-len 65536 \
@@ -149,7 +141,7 @@ Configure OpenClaw:
 {
   agents: {
     defaults: {
-      model: { primary: "vllm/meta-llama/Llama-3.3-70B-Instruct" },
+      model: { primary: "vllm/<your-model-id>" },
     },
   },
   models: {
@@ -158,11 +150,13 @@ Configure OpenClaw:
         baseUrl: "http://<gpu-pc-ip>:8000/v1",
         apiKey: "vllm-local",
         api: "openai-completions",
+        // vLLM auto-discovers models from GET /v1/models,
+        // but you can also list them explicitly:
         models: [
           {
-            id: "meta-llama/Llama-3.3-70B-Instruct",
-            name: "Llama 3.3 70B (vLLM TP2)",
-            reasoning: false,
+            id: "<your-model-id>",
+            name: "<display name>",
+            reasoning: false,  // set true for reasoning models
             input: ["text"],
             cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
             contextWindow: 65536,
@@ -177,7 +171,7 @@ Configure OpenClaw:
 
 ### 2.3 LM Studio (GUI-Friendly)
 
-Download from [lmstudio.ai](https://lmstudio.ai). Load MiniMax M2.5 or other large models, enable the local server, and configure OpenClaw as shown in [Local Models](/gateway/local-models).
+Download from [lmstudio.ai](https://lmstudio.ai). Load any of your models, enable the local server, and configure OpenClaw as shown in [Local Models](/gateway/local-models).
 
 ---
 
@@ -193,7 +187,7 @@ Create this script on the GPU PC to measure raw inference speed:
 # Usage: ./benchmark-tps.sh <base-url> <model-id>
 
 BASE_URL="${1:-http://127.0.0.1:11434}"
-MODEL="${2:-deepseek-r1:32b}"
+MODEL="${2:-<your-model>}"
 PROMPT="Write a detailed explanation of how neural networks learn through backpropagation, including the chain rule, gradient descent, and common optimization techniques. Be thorough and technical."
 
 echo "=== TPS Benchmark ==="
@@ -231,7 +225,7 @@ Test how large a context each configuration can handle:
 # Usage: ./benchmark-context.sh <base-url> <model-id>
 
 BASE_URL="${1:-http://127.0.0.1:11434}"
-MODEL="${2:-deepseek-r1:32b}"
+MODEL="${2:-<your-model>}"
 
 for CTX in 4096 8192 16384 32768 65536 131072; do
   echo -n "Testing context=$CTX... "
@@ -257,12 +251,12 @@ done
 Test running different models on each GPU simultaneously:
 
 ```bash
-# Terminal 1: Large model on GPU 0 (5090)
-CUDA_VISIBLE_DEVICES=0 vllm serve deepseek-ai/DeepSeek-R1-Distill-Qwen-32B \
+# Terminal 1: Larger model on GPU 0 (5090, 32 GB)
+CUDA_VISIBLE_DEVICES=0 vllm serve <your-large-model> \
   --port 8000 --gpu-memory-utilization 0.85
 
-# Terminal 2: Coding model on GPU 1 (5080)
-CUDA_VISIBLE_DEVICES=1 vllm serve Qwen/Qwen2.5-Coder-14B-Instruct \
+# Terminal 2: Smaller/faster model on GPU 1 (5080, 16 GB)
+CUDA_VISIBLE_DEVICES=1 vllm serve <your-smaller-model> \
   --port 8001 --gpu-memory-utilization 0.85
 ```
 
@@ -273,30 +267,30 @@ Configure OpenClaw with both as separate providers:
   models: {
     mode: "merge",
     providers: {
-      "vllm-reasoning": {
+      "vllm-gpu0": {
         baseUrl: "http://<gpu-pc-ip>:8000/v1",
         apiKey: "vllm-local",
         api: "openai-completions",
         models: [
           {
-            id: "deepseek-r1-32b",
-            name: "DeepSeek R1 32B (5090)",
-            reasoning: true,
+            id: "<your-gpu0-model-id>",
+            name: "<display name> (5090)",
+            reasoning: true,  // adjust per model
             input: ["text"],
             contextWindow: 32768,
             maxTokens: 8192,
           },
         ],
       },
-      "vllm-coder": {
+      "vllm-gpu1": {
         baseUrl: "http://<gpu-pc-ip>:8001/v1",
         apiKey: "vllm-local",
         api: "openai-completions",
         models: [
           {
-            id: "qwen2.5-coder-14b",
-            name: "Qwen 2.5 Coder 14B (5080)",
-            reasoning: false,
+            id: "<your-gpu1-model-id>",
+            name: "<display name> (5080)",
+            reasoning: false,  // adjust per model
             input: ["text"],
             contextWindow: 32768,
             maxTokens: 8192,
@@ -308,8 +302,8 @@ Configure OpenClaw with both as separate providers:
   agents: {
     defaults: {
       model: {
-        primary: "vllm-reasoning/deepseek-r1-32b",
-        fallbacks: ["vllm-coder/qwen2.5-coder-14b"],
+        primary: "vllm-gpu0/<your-gpu0-model-id>",
+        fallbacks: ["vllm-gpu1/<your-gpu1-model-id>"],
       },
     },
   },
@@ -322,12 +316,14 @@ Run each configuration and record results in this format:
 
 | Config | Model | GPU(s) | VRAM Used | TPS (gen) | Max Context | Time to First Token |
 |--------|-------|--------|-----------|-----------|-------------|---------------------|
-| Ollama single | deepseek-r1:32b | 5090 | ~28 GB | ? | ? | ? |
-| Ollama single | llama3.3 | 5080 | ~14 GB | ? | ? | ? |
-| vLLM TP=1 | Llama 70B AWQ | 5090 | ~30 GB | ? | ? | ? |
-| vLLM TP=2 | Llama 70B | 5090+5080 | ~44 GB | ? | ? | ? |
-| vLLM dual | R1-32B + Coder-14B | 5090+5080 | ~44 GB | ? | ? | ? |
-| LM Studio | MiniMax M2.5 | 5090 | ? | ? | ? | ? |
+| Ollama single | (your large model) | 5090 | ? | ? | ? | ? |
+| Ollama single | (your medium model) | 5080 | ? | ? | ? | ? |
+| vLLM TP=1 | (single-GPU model) | 5090 | ? | ? | ? | ? |
+| vLLM TP=2 | (split across both) | 5090+5080 | ? | ? | ? | ? |
+| vLLM dual | (two separate models) | 5090+5080 | ? | ? | ? | ? |
+| LM Studio | (any loaded model) | 5090 | ? | ? | ? | ? |
+
+Fill in with whichever models you're running. The table is meant to compare *configurations*, not specific models.
 
 ---
 
@@ -342,10 +338,10 @@ Use local models for routine tasks, cloud models for complex reasoning:
   agents: {
     defaults: {
       model: {
-        primary: "anthropic/claude-sonnet-4-5",
+        primary: "<cloud-provider>/<cloud-model>",
         fallbacks: [
-          "vllm-reasoning/deepseek-r1-32b",
-          "vllm-coder/qwen2.5-coder-14b",
+          "vllm-gpu0/<your-gpu0-model-id>",
+          "vllm-gpu1/<your-gpu1-model-id>",
         ],
       },
     },
@@ -364,8 +360,9 @@ For sensitive conversations where data must not leave your network:
   agents: {
     defaults: {
       model: {
-        primary: "vllm-reasoning/deepseek-r1-32b",
-        fallbacks: ["ollama/qwen2.5-coder:32b", "ollama/llama3.3"],
+        // Point at whichever local models you prefer
+        primary: "ollama/<your-primary-model>",
+        fallbacks: ["ollama/<your-fallback-model>"],
       },
     },
   },
@@ -376,15 +373,15 @@ For sensitive conversations where data must not leave your network:
 
 Run everything locally. Use the 5090 for the primary (larger model) and 5080 for fallback (smaller/faster model):
 
-- **5090 (32 GB):** DeepSeek R1 32B or Qwen 72B quantized — handles complex reasoning
-- **5080 (16 GB):** Qwen 2.5 Coder 14B or Llama 3.3 8B — fast responses for simple tasks
+- **5090 (32 GB):** Your biggest model that fits — handles complex reasoning
+- **5080 (16 GB):** A smaller/faster model — quick responses for simple tasks
 
 ### 4.4 Multi-Agent Parallel Inference
 
 OpenClaw supports multiple agents. With two GPUs, you can run two inference servers and assign different agents to different models:
 
-- **Agent 1 (reasoning):** Uses DeepSeek R1 on the 5090 for planning and analysis
-- **Agent 2 (coding):** Uses Qwen Coder on the 5080 for code generation
+- **Agent 1 (reasoning):** Uses a reasoning-capable model on the 5090 for planning and analysis
+- **Agent 2 (coding):** Uses a code-focused model on the 5080 for code generation
 
 ### 4.5 TTS / Voice Pipeline (GPU-Accelerated)
 
@@ -437,16 +434,15 @@ nvidia-smi --query-gpu=name,temperature.gpu,power.draw,power.limit \
 
 1. [ ] Verify both GPUs with `nvidia-smi`
 2. [ ] Install Ollama or vLLM on the GPU PC
-3. [ ] Pull at least one model per GPU (large on 5090, medium on 5080)
-4. [ ] Start inference server(s) bound to `0.0.0.0`
-5. [ ] Configure SSH tunnel or direct network access from Mac Mini
-6. [ ] Add provider config to OpenClaw (`openclaw.json` or `openclaw config set`)
-7. [ ] Run `openclaw models status` to verify connectivity
-8. [ ] Run TPS benchmark script to establish baseline
-9. [ ] Test context window limits
-10. [ ] Try multi-model concurrent setup
-11. [ ] Pick a daily-driver config (hybrid, local-only, or cost-optimized)
-12. [ ] Monitor thermals during sustained use
+3. [ ] Start inference server(s) bound to `0.0.0.0` with your models
+4. [ ] Configure SSH tunnel or direct network access from Mac Mini
+5. [ ] Add provider config to OpenClaw (`openclaw.json` or `openclaw config set`)
+6. [ ] Run `openclaw models status` to verify connectivity
+7. [ ] Run TPS benchmark script to establish baseline
+8. [ ] Test context window limits
+9. [ ] Try multi-model concurrent setup
+10. [ ] Pick a daily-driver config (hybrid, local-only, or cost-optimized)
+11. [ ] Monitor thermals during sustained use
 
 ---
 
